@@ -1,0 +1,9 @@
+name = "packlite"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "./dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "packlite-db"
+database_id = "89319c1f-eb6b-4267-9426-d924573cc750"
+migrations_dir = "migrations"
