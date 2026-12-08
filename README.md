@@ -51,13 +51,20 @@ npx wrangler d1 migrations apply packlite-db --remote
 
 在另一个 Cloudflare 账号部署时，先执行 `npx wrangler d1 create packlite-db`，将返回的数据库 ID 填入 `wrangler.toml`。
 
-### 2. 从 GitHub 创建 Pages 项目
+### 2. 用 Wrangler 发布生产版本
 
-源码存放在 GitHub 私有仓库 `CXY-one/packlite`，生产分支为 `main`。新建 Pages 环境时，在 Cloudflare 的 **Workers & Pages → Create → Pages** 连接 GitHub 仓库，按下表填写构建设置。构建使用 `.nvmrc` 指定的 Node.js 24。
+源码保存在 GitHub 私有仓库 `CXY-one/packlite`，生产分支为 `main`。当前 Cloudflare Pages 项目是 `packlite-live`。在仓库根目录用 Node.js 24 构建并发布。
+
+```sh
+npm ci
+npm run build
+npx wrangler pages deploy dist --project-name packlite-live --branch main
+```
+
+重建同名 Direct Upload 项目时，可先运行 `npx wrangler pages project create packlite-live --production-branch main`。如需使用 Cloudflare 的 GitHub 自动构建，在 **Workers & Pages → Create → Pages** 新建 Git 集成项目，授权 `CXY-one/packlite`，再按下表配置。 [Cloudflare Pages Git 集成](https://developers.cloudflare.com/pages/configuration/git-integration/)
 
 | 设置 | 值 |
 | --- | --- |
-| 项目名 | `packlite` |
 | 生产分支 | `main` |
 | 构建命令 | `npm run build` |
 | 输出目录 | `dist` |
@@ -71,7 +78,7 @@ npx wrangler d1 migrations apply packlite-db --remote
 
 ### 4. 绑定子域名并验收
 
-在 `packlite` 项目的 **Custom domains** 添加 `pack.cxy-one.com`，按控制台提示确认 CNAME 并等待 HTTPS 激活。`cxy-one.com` 已由同一 Cloudflare 账号管理，Pages 会在确认时创建所需记录。 [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+在 `packlite-live` 项目的 **Custom domains** 添加 `pack.cxy-one.com`，按控制台提示确认 CNAME 并等待 HTTPS 激活。`cxy-one.com` 已由同一 Cloudflare 账号管理，Pages 会在确认时创建所需记录。 [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
 打开 `https://pack.cxy-one.com`，注册后新增一件装备，在另一浏览器登录同一账号确认云端数据已拉取。手机可从浏览器菜单添加到主屏幕。首次加载完成后，开启飞行模式并重新打开，验证装备仍可读写。
 
