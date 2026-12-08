@@ -74,11 +74,11 @@ npx wrangler pages deploy dist --project-name packlite-live --branch main
 
 - 在 **Settings → Bindings** 检查 `DB` 指向 `packlite-db`。此绑定随 `wrangler.toml` 发布，修改时更新文件中的 `[[d1_databases]]` 并提交。 [Cloudflare Pages 配置](https://developers.cloudflare.com/pages/functions/wrangler-configuration/)
 - 在 **Settings → Variables and Secrets** 的 Production 环境添加加密变量 `JWT_SECRET` 和 `INVITE_CODE`。分别生成独立的随机值，将邀请码私下发给受邀者。
-- 更换邀请码时，只更新 `INVITE_CODE`，然后重新部署生产分支并验证新码。已注册用户继续使用原账号登录。
+- 更换邀请码时，只更新 `INVITE_CODE`，然后重新发布并验证新码。已注册用户继续使用原账号登录。要停用旧码，切换后从部署列表移除仍使用旧码的历史部署。 [Cloudflare Pages 部署地址](https://developers.cloudflare.com/pages/configuration/preview-deployments/#preview-aliases)
 
 ### 4. 绑定子域名并验收
 
-在 `packlite-live` 项目的 **Custom domains** 添加 `pack.cxy-one.com`，按控制台提示确认 CNAME 并等待 HTTPS 激活。`cxy-one.com` 已由同一 Cloudflare 账号管理，Pages 会在确认时创建所需记录。 [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+在 `packlite-live` 项目的 **Custom domains** 添加 `pack.cxy-one.com`。如果通过 API 关联后验证提示 `CNAME record not set`，在 `cxy-one.com` 的 DNS 记录中添加代理开启的 `CNAME`，名称填 `pack`，目标填 `packlite-live.pages.dev`。等待 HTTPS 激活。 [Cloudflare Pages 自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
 打开 `https://pack.cxy-one.com`，注册后新增一件装备，在另一浏览器登录同一账号确认云端数据已拉取。手机可从浏览器菜单添加到主屏幕。首次加载完成后，开启飞行模式并重新打开，验证装备仍可读写。
 
