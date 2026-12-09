@@ -7,6 +7,7 @@ import { parseSnapshot } from '../snapshot';
 import { authenticate, type Session } from '../sync/api';
 import type { SyncState } from '../sync/engine';
 import type { AppSnapshot } from '../types';
+import { Turnstile } from './turnstile';
 import { ActionForm, ConfirmDialog, Dialog, formText, type RunAction } from './ui';
 
 const statusLabels: Record<SyncState['status'], string> = {
@@ -15,13 +16,15 @@ const statusLabels: Record<SyncState['status'], string> = {
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' });
 
 type Import = { kind: 'json'; data: AppSnapshot } | { kind: 'xlsx'; data: Awaited<ReturnType<typeof readExcel>> };
+type AuthMode = 'login' | 'register';
+const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
 
 export function DataPage({ workspace, local, session, sync, online, run, loadExample, signIn, signOut, syncNow, openConflict }: {
   workspace: Workspace; local: WorkspaceState; session: Session | null; sync: SyncState; online: boolean;
   run: RunAction; loadExample: () => void; signIn: (session: Session) => void; signOut: () => void;
   syncNow: () => void; openConflict: () => void;
 }) {
-  const [mode, setMode] = useState<'login' | 'register' | null>(null);
+  const [mode, setMode] = useState<AuthMode | null>(null);
   const [pending, setPending] = useState<Import | null>(null);
   const [reading, setReading] = useState(false);
   const jsonInput = useRef<HTMLInputElement>(null);
@@ -52,10 +55,11 @@ export function DataPage({ workspace, local, session, sync, online, run, loadExa
   }
   async function download() {
     const { data } = await workspace.read();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const exportedAt = Date.now();
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...data, exportedAt }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `packlite-${new Date(data.exportedAt).toISOString().slice(0, 10)}.json`;
+    link.download = `packlite-${new Date(exportedAt).toISOString().slice(0, 10)}.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -94,15 +98,7 @@ export function DataPage({ workspace, local, session, sync, online, run, loadExa
       <input hidden type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ref={xlsxInput} onChange={(event) => void handleFile(event, 'xlsx')} />
     </section>
     {mode && <Dialog title={mode === 'login' ? '登录云同步' : '注册云同步账号'} onClose={() => setMode(null)}>
-      <ActionForm key={mode} label={mode === 'login' ? '登录' : '注册'} onClose={() => setMode(null)} submit={async (data) => {
-        signIn(await authenticate(mode, { username: formText(data, 'username'), password: String(data.get('password') ?? ''),
-          inviteCode: String(data.get('inviteCode') ?? '') }));
-      }}>
-        <label>用户名<input name="username" autoComplete="username" defaultValue={session?.user.username} required minLength={3} maxLength={32} /></label>
-        <label>密码<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={8} maxLength={128} /></label>
-        {mode === 'register' && <label>邀请码<input name="inviteCode" type="password" autoComplete="off" maxLength={300} placeholder="启用邀请注册时填写" /></label>}
-        <p className="muted">{mode === 'register' ? '新账号首次同步时，本机访客数据会移入该账号。' : '登录后会打开此账号在本机的装备库。'}</p>
-      </ActionForm>
+      <AccountForm key={mode} mode={mode} username={session?.user.username} online={online} signIn={signIn} onClose={() => setMode(null)} />
     </Dialog>}
     {pending?.kind === 'json' && <ConfirmDialog title="恢复 JSON 备份" onClose={closeImport} label="覆盖并恢复" danger
       submit={() => run(() => workspace.replace(pending.data), '已恢复备份').then((ok) => { if (!ok) throw new Error('无法写入本地备份。'); })}>
@@ -118,6 +114,40 @@ export function DataPage({ workspace, local, session, sync, online, run, loadExa
         <ul className="import-warnings">{pending.data.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
     </ConfirmDialog>}
   </>;
+}
+
+function AccountForm({ mode, username, online, signIn, onClose }: {
+  mode: AuthMode; username?: string; online: boolean; signIn: (session: Session) => void; onClose: () => void;
+}) {
+  const [turnstileToken, setToken] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState(0);
+  const registering = mode === 'register';
+
+  return <ActionForm label={registering ? '注册' : '登录'} onClose={onClose}
+    disabled={registering && (!turnstileToken || !online)} submit={async (data) => {
+      try {
+        signIn(await authenticate(mode, {
+          username: formText(data, 'username'),
+          password: String(data.get('password') ?? ''),
+          ...(registering && { inviteCode: String(data.get('inviteCode') ?? ''), turnstileToken: turnstileToken ?? undefined }),
+        }));
+      } finally {
+        if (registering) {
+          setToken(null);
+          setChallenge((value) => value + 1);
+        }
+      }
+    }}>
+    <label>用户名<input name="username" autoComplete="username" defaultValue={username} required minLength={3} maxLength={32} /></label>
+    <label>密码<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required minLength={8} maxLength={128} /></label>
+    {registering && <>
+      <label>邀请码<input name="inviteCode" type="password" autoComplete="off" maxLength={300} placeholder="启用邀请注册时填写" /></label>
+      {turnstileSiteKey ? <Turnstile key={challenge} siteKey={turnstileSiteKey} onToken={setToken} />
+        : <p className="form-error" role="status">人机验证尚未配置，暂时无法注册。</p>}
+      {!online && <p className="muted" role="status">请联网后注册。</p>}
+    </>}
+    <p className="muted">{registering ? '新账号首次同步时，本机访客数据会移入该账号。' : '登录后会打开此账号在本机的装备库。'}</p>
+  </ActionForm>;
 }
 
 function DataAction({ icon: Icon, title, note, disabled, onClick }: {

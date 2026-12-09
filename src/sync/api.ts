@@ -15,7 +15,7 @@ export interface CloudSnapshot {
 const sessionKey = 'packlite:session';
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly retryAfterMs?: number) { super(message); }
 }
 
 export function loadSession(): Session | null {
@@ -42,13 +42,17 @@ async function request(path: string, options: RequestInit, token?: string) {
   const response = await fetch(`/api/${path}`, { ...options, headers, cache: 'no-store' });
   const body = await response.json().catch(() => null);
   if (!response.ok && !(path === 'sync' && options.method === 'PUT' && response.status === 409)) {
-    throw new ApiError(response.status, body?.error ?? '云同步服务暂不可用。');
+    const retryAfter = Number(response.headers.get('Retry-After'));
+    const retryAfterMs = Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
+    throw new ApiError(response.status, body?.error ?? '云同步服务暂不可用。', retryAfterMs);
   }
   if (!body) throw new ApiError(response.status, '云同步服务响应无效。');
   return { status: response.status, body };
 }
 
-export async function authenticate(mode: 'login' | 'register', credentials: { username: string; password: string; inviteCode?: string }): Promise<Session> {
+export async function authenticate(mode: 'login' | 'register', credentials: {
+  username: string; password: string; inviteCode?: string; turnstileToken?: string;
+}): Promise<Session> {
   const { body } = await request(`auth/${mode}`, { method: 'POST', body: JSON.stringify(credentials) });
   if (typeof body.token !== 'string' || typeof body.user?.id !== 'string' || typeof body.user?.username !== 'string') {
     throw new Error('账号服务响应无效。');
@@ -74,7 +78,7 @@ export async function sendCloud(token: string, data: AppSnapshot, baseVersion: n
   const { status, body } = await request('sync', { method: 'PUT', signal, body: JSON.stringify({ data, baseVersion, force }) }, token);
   if (status === 409) return { conflict: readCloud(body) } as const;
   const { version, updatedAt } = body;
-  if (!Number.isSafeInteger(version) || version <= baseVersion && !force || version < 1 || !Number.isFinite(updatedAt)) {
+  if (!Number.isSafeInteger(version) || version < 1 || !Number.isFinite(updatedAt)) {
     throw new Error('云端写入回执无效。');
   }
   return { saved: { version: Number(version), updatedAt: Number(updatedAt) } } as const;

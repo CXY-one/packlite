@@ -13,6 +13,7 @@ export interface SyncMeta {
   syncedRevision: number;
   version: number;
   cloudUpdatedAt: number | null;
+  snapshotUpdatedAt?: number;
 }
 
 export interface WorkspaceState {
@@ -65,24 +66,28 @@ export class Workspace {
     };
   }
 
-  private async readData(): Promise<AppSnapshot> {
+  private async readData(exportedAt = 0): Promise<AppSnapshot> {
     const [gears, kits, plans] = await Promise.all([
       db.gears.where('scope').equals(this.scope).toArray(),
       db.kits.where('scope').equals(this.scope).toArray(),
       db.plans.where('scope').equals(this.scope).toArray(),
     ]);
-    return { schemaVersion: 1, exportedAt: Date.now(), gears: unscoped(gears), kits: unscoped(kits), plans: unscoped(plans) };
+    return { schemaVersion: 1, exportedAt, gears: unscoped(gears), kits: unscoped(kits), plans: unscoped(plans) };
   }
 
   read(): Promise<WorkspaceState> {
-    return db.transaction('r', tables, async () => ({ data: await this.readData(), meta: await this.readMeta() }));
+    return db.transaction('r', tables, async () => {
+      const meta = await this.readMeta();
+      const data = await this.readData(meta.snapshotUpdatedAt ?? meta.cloudUpdatedAt ?? 0);
+      return { data, meta };
+    });
   }
 
   private write(operation: () => Promise<unknown>) {
     return db.transaction('rw', tables, async () => {
       await operation();
       const meta = await this.readMeta();
-      await db.meta.put({ ...meta, revision: meta.revision + 1 });
+      await db.meta.put({ ...meta, revision: meta.revision + 1, snapshotUpdatedAt: Date.now() });
     });
   }
 
@@ -222,9 +227,10 @@ export class Workspace {
       if (!hasData(guestData)) return;
       await this.replaceData(guestData);
       await guest.replaceData({ gears: [], kits: [], plans: [] });
-      await db.meta.put({ ...meta, revision: 1 });
+      const snapshotUpdatedAt = Date.now();
+      await db.meta.put({ ...meta, revision: 1, snapshotUpdatedAt });
       const guestMeta = await guest.readMeta();
-      await db.meta.put({ ...guestMeta, revision: guestMeta.revision + 1 });
+      await db.meta.put({ ...guestMeta, revision: guestMeta.revision + 1, snapshotUpdatedAt });
     });
   }
 
@@ -234,7 +240,7 @@ export class Workspace {
       if (!sameMeta(current, prior)) return false;
       await this.replaceData(data);
       const revision = current.revision + 1;
-      await db.meta.put({ ...current, version, cloudUpdatedAt, revision, syncedRevision: revision });
+      await db.meta.put({ ...current, version, cloudUpdatedAt, revision, syncedRevision: revision, snapshotUpdatedAt: data.exportedAt });
       return true;
     });
   }
@@ -243,7 +249,8 @@ export class Workspace {
     return db.transaction('rw', db.meta, async () => {
       const current = await this.readMeta();
       if (current.version !== prior.version || current.syncedRevision !== prior.syncedRevision) return false;
-      await db.meta.put({ ...current, version, cloudUpdatedAt, syncedRevision: prior.revision });
+      const snapshotUpdatedAt = current.snapshotUpdatedAt ?? prior.cloudUpdatedAt ?? 0;
+      await db.meta.put({ ...current, version, cloudUpdatedAt, syncedRevision: prior.revision, snapshotUpdatedAt });
       return true;
     });
   }

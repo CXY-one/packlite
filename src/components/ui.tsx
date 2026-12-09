@@ -40,7 +40,7 @@ export function ActionForm({ children, submit, onClose, label = '保存', danger
   const [error, setError] = useState('');
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current) return;
+    if (saving.current || disabled) return;
     const data = new FormData(event.currentTarget);
     saving.current = true;
     setBusy(true);

@@ -15,6 +15,8 @@ export class SyncEngine {
   private running = false;
   private needsPull = true;
   private retryMs = 5000;
+  private retryAt = 0;
+  private retryLocal = false;
   private state: SyncState = { status: 'pending' };
 
   constructor(private workspace: Workspace, private session: Session, private publish: (state: SyncState) => void) {}
@@ -33,11 +35,17 @@ export class SyncEngine {
 
   private queue(ms: number, mode: Mode = 'push') {
     this.clearTimer();
-    this.timer = setTimeout(() => void this.run(mode), ms);
+    const delay = Math.max(ms, this.retryAt - performance.now());
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.run(mode);
+    }, delay);
   }
 
   observe(meta: SyncMeta) {
     if (this.state.conflict && !isDirty(meta) && meta.version >= this.state.conflict.version) {
+      this.retryLocal = false;
+      this.clearTimer();
       this.update({ status: navigator.onLine ? 'synced' : 'pending' });
       return;
     }
@@ -47,7 +55,8 @@ export class SyncEngine {
   }
 
   online = () => {
-    if (!this.state.conflict && this.state.status !== 'expired') void this.run('pull');
+    if (this.retryLocal) void this.run('local');
+    else if (!this.state.conflict && this.state.status !== 'expired') void this.run('pull');
   };
 
   offline = () => {
@@ -85,11 +94,16 @@ export class SyncEngine {
     this.needsPull = false;
     while (!this.signal.aborted) {
       const local = await this.workspace.read();
+      const dirty = isDirty(local.meta);
+      if (dirty && cloud.data && cloud.updatedAt !== null && JSON.stringify(cloud.data) === JSON.stringify(local.data)) {
+        if (await this.workspace.acknowledgeUpload(local.meta, cloud.version, cloud.updatedAt)) return;
+        continue;
+      }
       if (cloud.version === local.meta.version) {
-        if (isDirty(local.meta)) await this.push(local);
+        if (dirty) await this.push(local);
         return;
       }
-      if (isDirty(local.meta) || cloud.version < local.meta.version) {
+      if (dirty || cloud.version < local.meta.version) {
         this.update({ status: 'conflict', conflict: cloud });
         return;
       }
@@ -125,7 +139,12 @@ export class SyncEngine {
       this.update({ status: this.state.conflict ? 'conflict' : 'pending', conflict: this.state.conflict, message: '当前离线，联网后可同步。' });
       return;
     }
+    if (mode !== 'cloud' && performance.now() < this.retryAt) {
+      this.queue(0, mode);
+      return;
+    }
     const previousConflict = this.state.conflict;
+    this.retryLocal = false;
     this.clearTimer();
     this.running = true;
     this.update({ status: 'syncing', conflict: previousConflict });
@@ -147,6 +166,11 @@ export class SyncEngine {
         : cause instanceof Error ? cause.message : '云同步失败，请重试。';
       if (cause instanceof ApiError && cause.status === 401) {
         this.update({ status: 'expired', message: '登录已过期，请重新登录。' });
+      } else if (cause instanceof ApiError && cause.status === 429 && mode !== 'cloud') {
+        this.retryAt = performance.now() + (cause.retryAfterMs ?? 3000);
+        this.retryLocal = mode === 'local';
+        this.update({ status: 'pending', conflict: previousConflict });
+        if (navigator.onLine) this.queue(0, mode);
       } else if (previousConflict) {
         this.update({ status: 'conflict', conflict: previousConflict, message });
       } else {

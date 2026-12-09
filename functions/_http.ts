@@ -2,14 +2,20 @@ export interface Env {
   DB: D1Database;
   JWT_SECRET: string;
   INVITE_CODE?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  IP_HASH_SALT?: string;
+  MAX_DAILY_REGISTRATIONS?: string;
 }
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-export function json(data: unknown, status = 200) {
-  return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+export function json(data: unknown, status = 200, extraHeaders?: HeadersInit) {
+  const headers = new Headers(extraHeaders);
+  headers.set('Cache-Control', 'no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return Response.json(data, { status, headers });
 }
 
 export async function readJson(request: Request, maxBytes: number): Promise<Record<string, unknown>> {

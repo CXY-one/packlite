@@ -101,5 +101,5 @@ export async function readCredentials(request: Request) {
   if (typeof input.password !== 'string' || input.password.length < 8 || input.password.length > 128) {
     throw new HttpError(400, '密码需为 8–128 个字符。');
   }
-  return { username, password: input.password, inviteCode: input.inviteCode };
+  return { username, password: input.password, inviteCode: input.inviteCode, turnstileToken: input.turnstileToken };
 }

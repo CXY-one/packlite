@@ -124,6 +124,7 @@ function Application({ tab, setTab, session, changeSession }: {
     {conflictOpen && sync.conflict && <Dialog title="同步冲突" busy={sync.status === 'syncing'} onClose={() => setConflictOpen(false)}>
       <div className="form-stack">
         <p className="muted">云端已更新至版本 {sync.conflict.version}，请选一份数据继续同步。</p>
+        {sync.status === 'pending' && <p className="muted" role="status">{online ? '等待自动重试同步。' : '联网后会自动重试同步。'}</p>}
         {sync.message && <p className="form-error" role="alert">{sync.message}</p>}
         <div className="conflict-actions">
           <button className="button secondary" disabled={sync.status === 'syncing'} onClick={() => void engine.current?.run('cloud')}><Cloud size={18} />保留云端（覆盖本地）</button>
