@@ -55,14 +55,14 @@ npx wrangler d1 migrations apply packlite-db --remote
 
 ### 2. 配置 Turnstile 和生产变量
 
-在 Cloudflare 的 **Turnstile → Add widget** 新建 Managed 组件，允许主机名填 `pack.cxy-one.com`。在 **Workers & Pages → packlite-live → Settings → Variables and Secrets → Production** 添加下列变量。
+在 Cloudflare 的 **Turnstile → Add widget** 新建 Managed 组件，允许主机名填 `pack.cxy-one.com`。加密变量在 **Workers & Pages → packlite-live → Settings → Variables and Secrets → Production** 设置，明文变量由 `wrangler.toml` 的 `[vars]` 随版本发布。
 
 | 变量 | 类型 | 填写内容 |
 | --- | --- | --- |
-| `TURNSTILE_SECRET_KEY` | Secret | 该组件的 Secret Key，供注册接口调用 Siteverify。 |
-| `VITE_TURNSTILE_SITE_KEY` | Plain text | 同一组件的 Site Key，用于前端构建。 |
-| `IP_HASH_SALT` | Secret | 独立随机值。运行上方的 `randomBytes(32)` 命令生成，后续部署沿用同一个值。 |
-| `MAX_DAILY_REGISTRATIONS` | Plain text | 正整数，默认 `30`，按滚动 24 小时统计全站新增账号。 |
+| `TURNSTILE_SECRET_KEY` | Pages Secret | 该组件的 Secret Key，供注册接口调用 Siteverify。 |
+| `VITE_TURNSTILE_SITE_KEY` | Wrangler 明文 | 同一组件的公开 Site Key，用于前端构建。 |
+| `IP_HASH_SALT` | Pages Secret | 独立随机值。运行上方的 `randomBytes(32)` 命令生成，后续部署沿用同一个值。 |
+| `MAX_DAILY_REGISTRATIONS` | Wrangler 明文 | 正整数字符串，默认 `"30"`，按滚动 24 小时统计全站新增账号。 |
 
 - 在 **Settings → Bindings** 检查 `DB` 指向 `packlite-db`。此绑定随 `wrangler.toml` 发布，修改时更新文件中的 `[[d1_databases]]`。 [Cloudflare Pages 配置](https://developers.cloudflare.com/pages/functions/wrangler-configuration/)
 - 沿用生产加密变量 `JWT_SECRET` 和 `INVITE_CODE`。公开邀请码下的注册仍要求 Turnstile 验证，并按访客 IP 哈希限制每 24 小时最多 3 个账号。
@@ -70,11 +70,11 @@ npx wrangler d1 migrations apply packlite-db --remote
 
 ### 3. 用 Wrangler 发布生产版本
 
-源码保存在 GitHub 私有仓库 `CXY-one/packlite`，生产分支为 `main`。当前 Pages 项目为 Direct Upload，本机 Vite 构建需在同一个终端设置 `VITE_TURNSTILE_SITE_KEY`。下面以 PowerShell 为例。
+源码保存在 GitHub 私有仓库 `CXY-one/packlite`，生产分支为 `main`。当前 Pages 项目为 Direct Upload。发布前，把 `wrangler.toml` 中的公开 Site Key 传给本机 Vite 构建。下面以 PowerShell 为例。
 
 ```powershell
 npm.cmd ci
-$env:VITE_TURNSTILE_SITE_KEY = '<Turnstile Site Key>'
+$env:VITE_TURNSTILE_SITE_KEY = '<wrangler.toml 中的 VITE_TURNSTILE_SITE_KEY>'
 npm.cmd run build
 npx.cmd wrangler pages deploy dist --project-name packlite-live --branch main
 ```

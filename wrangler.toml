@@ -7,3 +7,7 @@ binding = "DB"
 database_name = "packlite-db"
 database_id = "89319c1f-eb6b-4267-9426-d924573cc750"
 migrations_dir = "migrations"
+
+[vars]
+VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAGnA8y8WS-gFJ6QO"
+MAX_DAILY_REGISTRATIONS = "30"
