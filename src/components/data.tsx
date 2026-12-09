@@ -74,8 +74,9 @@ export function DataPage({ workspace, local, session, sync, online, run, loadExa
         {session && <span className={`badge sync-status ${sync.status === 'conflict' || sync.status === 'expired' ? 'unknown' : ''}`} role="status">{status}</span>}
       </div>
       {session ? <>
-        <dl className="account-meta"><div><dt>云端版本</dt><dd className="numeric">{sync.conflict?.version ?? local.meta.version}</dd></div>
-          <div><dt>最近同步</dt><dd>{cloudUpdated ? dateFormat.format(cloudUpdated) : '尚无记录'}</dd></div></dl>
+        <dl className="account-meta">
+          <div><dt>最近同步</dt><dd>{cloudUpdated ? dateFormat.format(cloudUpdated) : '尚无记录'}</dd></div>
+        </dl>
         {sync.message && <p className="sync-message muted">{sync.message}</p>}
         <div className="data-actions">
           {sync.status === 'expired' ? <button className="button primary" onClick={() => setMode('login')}>重新登录</button>

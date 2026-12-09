@@ -123,7 +123,7 @@ function Application({ tab, setTab, session, changeSession }: {
     </div>}
     {conflictOpen && sync.conflict && <Dialog title="同步冲突" busy={sync.status === 'syncing'} onClose={() => setConflictOpen(false)}>
       <div className="form-stack">
-        <p className="muted">云端已更新至版本 {sync.conflict.version}，请选一份数据继续同步。</p>
+        <p className="muted">本机和云端的数据有差异，请选择要保留的数据。</p>
         {sync.status === 'pending' && <p className="muted" role="status">{online ? '等待自动重试同步。' : '联网后会自动重试同步。'}</p>}
         {sync.message && <p className="form-error" role="alert">{sync.message}</p>}
         <div className="conflict-actions">

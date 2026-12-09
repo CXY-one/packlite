@@ -240,7 +240,7 @@ select.carry-worn { color: #3d526e; background: #e9eff8; }
 .data-heading .category-icon { width: 43px; height: 43px; }
 .sync-status { background: var(--soft); color: var(--green); white-space: nowrap; }
 .sync-status.unknown { background: #f7edd2; color: #68420d; }
-.account-meta { display: grid; grid-template-columns: minmax(72px, .5fr) 1fr; gap: 12px; margin-top: 14px; }
+.account-meta { margin-top: 14px; }
 .account-meta div { padding: 9px; border-radius: 9px; background: var(--paper); }
 .account-meta dt { color: var(--muted); font-size: 12px; }
 .account-meta dd { font-size: 14px; font-weight: 680; margin-top: 3px; }
