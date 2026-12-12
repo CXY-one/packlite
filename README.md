@@ -70,7 +70,7 @@ npx wrangler d1 migrations apply packlite-db --remote
 
 ### 3. 用 Wrangler 发布生产版本
 
-源码保存在 GitHub 私有仓库 `CXY-one/packlite`，生产分支为 `main`。当前 Pages 项目为 Direct Upload。发布前，把 `wrangler.toml` 中的公开 Site Key 传给本机 Vite 构建。下面以 PowerShell 为例。
+源码保存在 GitHub 仓库 `CXY-one/packlite`，生产分支为 `main`。当前 Pages 项目为 Direct Upload。发布前，把 `wrangler.toml` 中的公开 Site Key 传给本机 Vite 构建。下面以 PowerShell 为例。
 
 ```powershell
 npm.cmd ci
